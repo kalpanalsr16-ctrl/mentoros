@@ -2,7 +2,9 @@ export type ClientVoiceEventName =
   | "voice_recording_started"
   | "avatar_speaking_started"
   | "avatar_failed"
-  | "voice_turn_timing";
+  | "voice_turn_timing"
+  | "avatar_session_ready"
+  | "avatar_first_media_track";
 
 export type AvatarTurnStatus = "spoke" | "not_spoken" | "unavailable" | "failed";
 
@@ -12,6 +14,7 @@ export type VoiceTurnReport = {
   transcriptToReplyMs: number;
   replyToAvatarAudioMs?: number;
   replyStartToAvatarAudioMs?: number;
+  replyStartToFirstSentMs?: number;
   totalMs?: number;
   avatarStatus: AvatarTurnStatus;
 };

@@ -35,8 +35,22 @@ export function sanitizePayload(eventName: string, raw: unknown): Record<string,
       if (input.replyStartToAvatarAudioMs !== undefined) {
         payload.replyStartToAvatarAudioMs = latency(input.replyStartToAvatarAudioMs);
       }
+      if (input.replyStartToFirstSentMs !== undefined) {
+        payload.replyStartToFirstSentMs = latency(input.replyStartToFirstSentMs);
+      }
       if (input.totalMs !== undefined) payload.totalMs = latency(input.totalMs);
       return payload;
+    }
+    case "avatar_session_ready": {
+      if (typeof input.warm !== "boolean") return null;
+      const payload: Record<string, unknown> = { warm: input.warm };
+      if (input.fetchMs !== undefined) payload.fetchMs = latency(input.fetchMs);
+      if (input.joinMs !== undefined) payload.joinMs = latency(input.joinMs);
+      return payload;
+    }
+    case "avatar_first_media_track": {
+      const elapsedMs = latency(input.elapsedMs);
+      return elapsedMs === null ? null : { elapsedMs };
     }
     default:
       return null;

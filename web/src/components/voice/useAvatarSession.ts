@@ -23,6 +23,8 @@ type SpokenTurn = {
   durationsMs: number[];
   speechStartedAt: number | null;
   firstAudioAt: number | null;
+  /** When the first sentence of this turn was handed to Tavus (may precede replyDoneAt for a streamed reply). */
+  firstSentAt: number | null;
   reported: boolean;
 };
 
@@ -110,22 +112,30 @@ export function useAvatarSession() {
       replyToAvatarAudioMs: turn.speechStartedAt - turn.replyDoneAt,
       totalMs: (turn.firstAudioAt ?? turn.speechStartedAt) - timing.questionEndAt,
       avatarStatus: "spoke",
+      ...(turn.firstSentAt !== null ? { replyStartToFirstSentMs: turn.firstSentAt - turn.replyStartAt } : {}),
     };
     void reportVoiceTurn(report);
   }, []);
 
   const start = useCallback((): Promise<boolean> => {
-    if (sessionRef.current) return Promise.resolve(true);
+    if (sessionRef.current) {
+      void reportVoiceEvent("avatar_session_ready", { warm: true });
+      return Promise.resolve(true);
+    }
     if (startingRef.current) return startingRef.current;
 
     setStatus("starting");
+    const attemptStartedAt = Date.now();
+    let firstTrackReported = false;
     const attempt = (async () => {
       let conversationId: string | null = null;
       try {
+        const fetchStartedAt = Date.now();
         const response = await fetch("/api/avatar/session", { method: "POST" });
         if (!response.ok) throw new Error("avatar_unavailable");
         const created = (await response.json()) as { conversationId: string; conversationUrl: string };
         conversationId = created.conversationId;
+        const fetchMs = Date.now() - fetchStartedAt;
 
         const { default: DailyIframe } = await import("@daily-co/daily-js");
         const call = DailyIframe.createCallObject({ audioSource: false, videoSource: false });
@@ -136,6 +146,10 @@ export function useAvatarSession() {
           mediaRef.current = media;
           media.addTrack(event.track);
           if (videoElRef.current) videoElRef.current.srcObject = media;
+          if (!firstTrackReported) {
+            firstTrackReported = true;
+            void reportVoiceEvent("avatar_first_media_track", { elapsedMs: Date.now() - attemptStartedAt });
+          }
         });
 
         call.on("app-message", (event) => {
@@ -167,10 +181,13 @@ export function useAvatarSession() {
           }
         });
 
+        const joinStartedAt = Date.now();
         await call.join({ url: created.conversationUrl });
+        const joinMs = Date.now() - joinStartedAt;
         sessionRef.current = { conversationId: created.conversationId, call, idleTimer: null };
         setStatus("ready");
         armIdleTimer();
+        void reportVoiceEvent("avatar_session_ready", { warm: false, fetchMs, joinMs });
         return true;
       } catch {
         if (conversationId) {
@@ -204,6 +221,7 @@ export function useAvatarSession() {
       durationsMs: [],
       speechStartedAt: null,
       firstAudioAt: null,
+      firstSentAt: null,
       reported: false,
     };
     return true;
@@ -218,6 +236,7 @@ export function useAvatarSession() {
     const session = sessionRef.current;
     const turn = turnRef.current;
     if (!session || !turn) return false;
+    if (turn.firstSentAt === null) turn.firstSentAt = Date.now();
     try {
       sentences.forEach((sentence, index) => {
         const text = toSpeechText(sentence) || ".";

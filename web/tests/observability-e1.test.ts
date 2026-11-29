@@ -88,6 +88,39 @@ test("voice timing still rejects unknown avatar statuses", () => {
   assert.equal(sanitizePayload("voice_turn_timing", { avatarStatus: "bogus" }), null);
 });
 
+test("voice timing carries the reply-to-first-sentence split when present", () => {
+  assert.deepEqual(
+    sanitizePayload("voice_turn_timing", {
+      voiceTraceId: VOICE_ID,
+      avatarStatus: "spoke",
+      questionEndToTranscriptMs: 300,
+      transcriptToReplyMs: 900,
+      replyStartToFirstSentMs: 120,
+    }),
+    {
+      voiceTraceId: VOICE_ID,
+      avatarStatus: "spoke",
+      questionEndToTranscriptMs: 300,
+      transcriptToReplyMs: 900,
+      replyStartToFirstSentMs: 120,
+    },
+  );
+});
+
+test("avatar session readiness keeps cold-start timings and the warm/cold flag", () => {
+  assert.deepEqual(
+    sanitizePayload("avatar_session_ready", { warm: false, fetchMs: 410, joinMs: 980 }),
+    { warm: false, fetchMs: 410, joinMs: 980 },
+  );
+  assert.deepEqual(sanitizePayload("avatar_session_ready", { warm: true }), { warm: true });
+  assert.equal(sanitizePayload("avatar_session_ready", { fetchMs: 410 }), null);
+});
+
+test("first media track timing requires a valid latency", () => {
+  assert.deepEqual(sanitizePayload("avatar_first_media_track", { elapsedMs: 540 }), { elapsedMs: 540 });
+  assert.equal(sanitizePayload("avatar_first_media_track", { elapsedMs: -5 }), null);
+});
+
 function fakeClient(result: { error: { message: string } | null } | Error) {
   const inserts: unknown[] = [];
   return {

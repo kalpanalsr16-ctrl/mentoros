@@ -28,17 +28,19 @@ export async function POST() {
     ),
   );
 
+  const createStartedAt = Date.now();
   const result = await createTavusConversation({
     apiKey: process.env.TAVUS_API_KEY,
     conversationName: `MentorOS voice session ${new Date().toISOString()}`,
   });
+  const createLatencyMs = Date.now() - createStartedAt;
 
   if (!result.ok) {
     await logEvent(supabase, {
       traceId,
       eventName: "avatar_failed",
       studentId,
-      payload: { stage: "create", reason: result.reason },
+      payload: { stage: "create", reason: result.reason, createLatencyMs },
     });
     return Response.json({ error: "Dr. Paws isn't available right now. Your text answers still work." }, { status: 502 });
   }
@@ -48,7 +50,7 @@ export async function POST() {
     traceId,
     eventName: "avatar_session_started",
     studentId,
-    payload: { conversationId: result.conversationId },
+    payload: { conversationId: result.conversationId, createLatencyMs },
   });
 
   return Response.json({ conversationId: result.conversationId, conversationUrl: result.conversationUrl });
