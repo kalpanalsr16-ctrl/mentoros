@@ -1,6 +1,7 @@
 import { Card } from "@/design-system/primitives/Card";
 import { Badge, type BadgeVariant } from "@/design-system/primitives/Badge";
 import { LinkButton } from "@/design-system/primitives/LinkButton";
+import { RichText } from "@/design-system/patterns/RichText";
 import { ViewReasoningIcon, RetryIcon } from "@/design-system/icons";
 import type { PracticeSet } from "@/lib/agents/practice-agent";
 import styles from "./PracticeQuestionCard.module.css";
@@ -38,7 +39,9 @@ export function PracticeQuestionCard({ practiceSet, onViewReasoning, onRetry }: 
       </div>
       <ol className={styles.questions}>
         {practiceSet.questions.map((question, index) => (
-          <li key={index}>{question}</li>
+          <li key={index}>
+            <RichText content={question} inline />
+          </li>
         ))}
       </ol>
       <div className={styles.meta}>

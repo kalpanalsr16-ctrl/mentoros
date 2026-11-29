@@ -1,0 +1,130 @@
+/* Block mode: a full Markdown document (MessageBubble's reply text,
+   AssessmentFeedbackCard's feedback paragraph). First/last child margins
+   collapsed so a single-paragraph reply -- the common case -- doesn't
+   carry extra whitespace above/below its container. */
+.block > :first-child {
+  margin-top: 0;
+}
+.block > :last-child {
+  margin-bottom: 0;
+}
+.block p {
+  margin: var(--space-2) 0;
+}
+.block ul,
+.block ol {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+.block li {
+  margin-bottom: var(--space-1);
+}
+.block li > p {
+  margin: 0;
+}
+.block blockquote {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+}
+.block hr {
+  border: none;
+  border-top: 1px solid var(--color-border-subtle);
+  margin: var(--space-3) 0;
+}
+
+/* Heading hierarchy, scaled relative to whatever font-size the surrounding
+   context already sets (a chat bubble and a card paragraph use different
+   base sizes) -- h1/h2/h3 are visually distinct from each other and from
+   body text, not three names for the same size. */
+.block h1 {
+  font-size: 1.35em;
+  font-weight: 700;
+  margin: var(--space-3) 0 var(--space-1);
+}
+.block h2 {
+  font-size: 1.18em;
+  font-weight: 700;
+  margin: var(--space-3) 0 var(--space-1);
+}
+.block h3 {
+  font-size: 1.05em;
+  font-weight: 600;
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+/* Table: a horizontal scroll container of its own, so a wide place-value
+   or comparison table never forces the whole page to scroll. */
+.tableScroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: var(--space-2) 0;
+}
+.block table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95em;
+}
+.block th,
+.block td {
+  border: 1px solid var(--color-border-subtle);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+}
+.block th {
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* KaTeX block equations get their own scroll container -- a long equation
+   must never force the whole page to scroll horizontally. */
+.block :global(.katex-display) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--space-1) 0;
+}
+
+/* Inline mode: a short, single-line string (a practice question, a
+   misconception) rendered inside an existing <li>/<p> -- no block
+   elements, just the inline formatting rules below. */
+.inline :global(.katex-display) {
+  display: inline-block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* Shared between both modes. */
+.inline strong,
+.block strong {
+  font-weight: 700;
+}
+.inline em,
+.block em {
+  font-style: italic;
+}
+.inline code,
+.block code {
+  font-family: var(--font-geist-mono);
+  font-size: 0.9em;
+  background: rgba(0, 0, 0, 0.08);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}
+.block pre {
+  overflow-x: auto;
+  background: rgba(0, 0, 0, 0.08);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  margin: var(--space-2) 0;
+}
+.block pre code {
+  background: none;
+  padding: 0;
+}
+
+/* The surrounding bubble is dark (MessageBubble's user variant) -- inline code needs a lighter background to stay readable. */
+.onDark code {
+  background: rgba(255, 255, 255, 0.18);
+}

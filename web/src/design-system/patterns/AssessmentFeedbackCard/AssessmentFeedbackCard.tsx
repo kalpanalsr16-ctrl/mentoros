@@ -2,6 +2,7 @@ import { Card } from "@/design-system/primitives/Card";
 import { Badge, type BadgeVariant } from "@/design-system/primitives/Badge";
 import { ProgressRing } from "@/design-system/primitives/ProgressRing";
 import { LinkButton } from "@/design-system/primitives/LinkButton";
+import { RichText } from "@/design-system/patterns/RichText";
 import { ViewReasoningIcon, RetryIcon } from "@/design-system/icons";
 import type { AssessmentReport, MasteryStatus, RecommendedNextStep } from "@/lib/agents/assessment-agent";
 import styles from "./AssessmentFeedbackCard.module.css";
@@ -47,14 +48,18 @@ export function AssessmentFeedbackCard({ assessmentReport, onViewReasoning, onRe
         </div>
       </div>
 
-      <p className={styles.feedback}>{assessmentReport.feedback}</p>
+      <div className={styles.feedback}>
+        <RichText content={assessmentReport.feedback} />
+      </div>
 
       {assessmentReport.misconceptions.length > 0 && (
         <>
           <p className={styles.sectionLabel}>Worth reviewing</p>
           <ul className={styles.misconceptions}>
             {assessmentReport.misconceptions.map((item, index) => (
-              <li key={index}>{item}</li>
+              <li key={index}>
+                <RichText content={item} inline />
+              </li>
             ))}
           </ul>
         </>

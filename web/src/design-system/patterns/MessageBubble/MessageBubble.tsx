@@ -1,6 +1,4 @@
-import ReactMarkdown from "react-markdown";
-import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
+import { RichText } from "@/design-system/patterns/RichText";
 import { LinkButton } from "@/design-system/primitives/LinkButton";
 import { ViewReasoningIcon, RetryIcon } from "@/design-system/icons";
 import { splitParagraphs } from "@/lib/avatar/speech-sentences";
@@ -25,14 +23,14 @@ export type MessageBubbleProps = {
  * The chat message primitive (docs/ui-architecture/05_Chat_Experience.md,
  * docs/design-system/03-Component-Library.md §7.3). Three variants only
  * -- student, assistant, and a dedicated `safety` treatment that is
- * never styled as an error (Design Principle 1.4). Renders Markdown and
- * LaTeX via react-markdown + remark-math/rehype-katex -- MentorOS is a
- * math tutor; today's plain-text rendering can't express `\frac{1}{2}`
- * at all. `streaming` intentionally re-renders the full Markdown tree on
- * every delta rather than trying to diff/patch it -- an incomplete
- * Markdown token (e.g. an unclosed `**`) can render oddly for a moment,
- * the same accepted cosmetic trade-off every live-Markdown chat product
- * makes, not something worth engineering around.
+ * never styled as an error (Design Principle 1.4). Renders Markdown,
+ * tables, and LaTeX via the shared RichText renderer -- MentorOS is a
+ * math tutor; plain-text rendering can't express `\frac{1}{2}` or a
+ * place-value table at all. `streaming` intentionally re-renders the
+ * full Markdown tree on every delta rather than trying to diff/patch it
+ * -- an incomplete Markdown token (e.g. an unclosed `**`) can render
+ * oddly for a moment, the same accepted cosmetic trade-off every live-
+ * Markdown chat product makes, not something worth engineering around.
  */
 export function MessageBubble({
   content,
@@ -52,15 +50,11 @@ export function MessageBubble({
             {paragraphs ? (
               paragraphs.map((paragraph, index) => (
                 <div key={index} className={index === highlightParagraph ? styles.spokenBlock : undefined}>
-                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {paragraph}
-                  </ReactMarkdown>
+                  <RichText content={paragraph} onDark={variant === "user"} />
                 </div>
               ))
             ) : (
-              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {content}
-              </ReactMarkdown>
+              <RichText content={content} onDark={variant === "user"} />
             )}
             {streaming && <span className={styles.caret} aria-hidden="true" />}
           </div>
