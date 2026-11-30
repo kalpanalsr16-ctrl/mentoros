@@ -22,7 +22,26 @@ export type SafetyAssessment = {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  // Only present on the fail-closed branch: classifySafetyWithClaude's own
+  // reason ("rate_limited", "auth_error", "connection_error",
+  // "api_error_<status>", "unknown_error"), previously computed and then
+  // discarded here -- this is what let a real provider failure go
+  // undiagnosed. Logged by the caller, never shown to the student.
+  reason?: string;
 };
+
+/**
+ * Reasons `classifySafetyWithClaude` can fail with that are plausibly a
+ * transient provider hiccup rather than a genuine, retry-proof problem
+ * (bad credentials, exhausted credits, a malformed request). Retrying
+ * `auth_error` or a 4xx `api_error_*` would just spend time (and, for a
+ * real call, money) on something a retry cannot fix.
+ */
+function isTransientSafetyFailure(reason: string): boolean {
+  return reason === "rate_limited" || reason === "connection_error" || /^api_error_5\d\d$/.test(reason);
+}
+
+const RETRY_DELAY_MS = 400;
 
 /**
  * The complete M9 enforcement mapping, per 11_Policy_Engine.md's
@@ -66,6 +85,17 @@ export function deriveSafetyAction(riskLevel: RiskLevel): "Allow" | "Block" {
  * silently become "Allow." Real consequence, stated plainly: a
  * transient Anthropic API outage blocks every message platform-wide
  * rather than degrading gracefully, for as long as the outage lasts.
+ *
+ * One bounded retry (a single attempt, after a short fixed delay -- no
+ * loop, no backoff schedule) runs only for a reason that plausibly clears
+ * on its own (isTransientSafetyFailure): a rate limit, a connection
+ * error, or a 5xx. Retrying auth_error or a 4xx would spend a real call
+ * on something a retry cannot fix. Either way, the failure's reason is
+ * now carried on the returned assessment instead of discarded, so the
+ * caller can log and, where appropriate, say so honestly to the student
+ * -- previously the exact information needed to tell "the provider
+ * failed" apart from "your message is unsafe" was computed here and then
+ * thrown away.
  */
 export async function evaluateSafety(
   history: ClaudeMessage[],
@@ -82,7 +112,12 @@ export async function evaluateSafety(
     };
   }
 
-  const result = await classify(history);
+  let result = await classify(history);
+
+  if (!result.success && isTransientSafetyFailure(result.reason)) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    result = await classify(history);
+  }
 
   if (!result.success) {
     return {
@@ -90,6 +125,7 @@ export async function evaluateSafety(
       riskLevel: "High",
       confidence: 0,
       action: "Block",
+      reason: result.reason,
     };
   }
 

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { generateTraceId, logEvent } from "@/lib/observability/trace";
-import { checkMessageSafety, buildSafetyDeclineMessage } from "@/lib/safety/filter";
+import { checkMessageSafety, buildSafetyDeclineMessage, buildProviderFailureDeclineMessage } from "@/lib/safety/filter";
 import { buildConversationContext } from "@/lib/agents/context-agent";
 import {
   generateTeachingReplyStreaming,
@@ -624,6 +624,7 @@ export async function runTutoringPipeline(params: {
           riskLevel: safetyAssessment.riskLevel,
           confidence: safetyAssessment.confidence,
           contentLength: content.length,
+          ...(safetyAssessment.reason ? { reason: safetyAssessment.reason } : {}),
           ...safetyCallMetadata,
         },
   });
@@ -644,7 +645,14 @@ export async function runTutoringPipeline(params: {
     // -- Safety Agent is the gate, not a pre-check the rest of the
     // pipeline could still be argued past. Zero further Anthropic API
     // calls for blocked content, by design.
-    replyContent = buildSafetyDeclineMessage(safetyAssessment.category ?? "platform_abuse");
+    //
+    // No category means this wasn't a real content judgment -- Layer 2's
+    // own call failed (see evaluateSafety's reason) -- so the message
+    // must not imply the student's content was the problem.
+    replyContent =
+      safetyAssessment.category !== undefined
+        ? buildSafetyDeclineMessage(safetyAssessment.category)
+        : buildProviderFailureDeclineMessage();
     replyKind = "safety_decline";
   } else {
     // Router Agent (M2): intent analysis only -- it never generates a

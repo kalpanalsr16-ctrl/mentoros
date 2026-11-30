@@ -84,3 +84,16 @@ export function buildSafetyDeclineMessage(category: SafetyCategory): string {
       return "I can't help with that here. Let's get back to your math questions — what would you like to work on?";
   }
 }
+
+/**
+ * Shown instead of `buildSafetyDeclineMessage` when Layer 2 failed closed
+ * because its own call to the provider failed (rate limit, outage,
+ * exhausted credits, etc.) -- not because anything the student said was
+ * flagged. Blaming the student here ("I can't help with that") would be
+ * dishonest; this message says plainly that something went wrong on
+ * MentorOS's end and invites a retry, without naming the cause (a
+ * provider/billing detail, not something a student needs to see).
+ */
+export function buildProviderFailureDeclineMessage(): string {
+  return "Something went wrong on my end just now, not with your question. Please try asking again in a moment.";
+}
