@@ -34,3 +34,19 @@ test("remove forgets a session immediately", () => {
   registry.remove("conv-1");
   assert.equal(registry.isOwnedBy("conv-1", "student-a"), false);
 });
+
+test("startedAtFor reports when a session opened, for the demo voice-duration cap", () => {
+  let now = 1000;
+  const registry = createAvatarSessionRegistry(() => now);
+  registry.register("conv-1", "student-a");
+  now = 5000;
+  assert.equal(registry.startedAtFor("conv-1"), 1000);
+  assert.equal(registry.startedAtFor("unknown"), null);
+});
+
+test("startedAtFor returns null once a session is removed or expired", () => {
+  const registry = createAvatarSessionRegistry(() => 0);
+  registry.register("conv-1", "student-a");
+  registry.remove("conv-1");
+  assert.equal(registry.startedAtFor("conv-1"), null);
+});

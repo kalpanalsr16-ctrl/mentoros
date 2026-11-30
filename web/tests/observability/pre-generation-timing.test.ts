@@ -307,7 +307,12 @@ test("route: terminal events carry the terminal timing fields, and reply_sent ca
 test("no new awaited telemetry: the write counts match HEAD and response_done stays unawaited", () => {
   const route = read("../../src/app/api/chat/route.ts");
   assert.equal((route.match(/await logTimed\(/g) ?? []).length, 18);
-  assert.equal((route.match(/await logEvent\(/g) ?? []).length, 9);
+  // 10, not 9: Milestone B added one new early, pre-generation guard
+  // (checkGlobalDemoCeiling) alongside the existing demo-limit check, with
+  // its own awaited logEvent on the same already-synchronous rejection
+  // path -- same shape as the existing demo-limit write, not a new kind
+  // of telemetry on the critical path.
+  assert.equal((route.match(/await logEvent\(/g) ?? []).length, 10);
   assert.equal((route.match(/after\(\(\) =>/g) ?? []).length, 1);
   assert.equal((route.match(/terminalTimingFields\(\)/g) ?? []).length, 5);
 });

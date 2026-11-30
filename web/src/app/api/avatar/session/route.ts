@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { generateTraceId, logEvent } from "@/lib/observability/trace";
 import { createTavusConversation, endTavusConversation } from "@/lib/avatar/tavus-client";
 import { avatarSessionRegistry } from "@/lib/avatar/avatar-session-registry";
-import { avatarSessionLimiter } from "@/lib/security/voice-limits";
+import { avatarSessionLimiter, checkDemoVoiceLimit, checkGlobalDemoVoiceCeiling } from "@/lib/security/voice-limits";
 
 /** Opens one Dr. Paws Echo conversation for the signed-in student. */
 export async function POST() {
@@ -18,6 +18,36 @@ export async function POST() {
   const limit = avatarSessionLimiter.check(studentId);
   if (limit.limited) {
     return Response.json({ error: "Dr. Paws is resting for a moment. Your text answers still work." }, { status: 429 });
+  }
+
+  // Milestone B: duration-based demo caps, checked before any Tavus spend.
+  // No-op for a non-demo student (isDemoAccount inside each check).
+  const demoVoiceLimit = await checkDemoVoiceLimit(supabase, studentId);
+  if (demoVoiceLimit.limited) {
+    await logEvent(supabase, {
+      traceId,
+      eventName: "rate_limited",
+      studentId,
+      payload: { count: demoVoiceLimit.count, reason: "demo_daily_voice_limit" },
+    });
+    return Response.json(
+      { error: "This demo has used up its voice time for today. Text answers still work." },
+      { status: 429 },
+    );
+  }
+
+  const globalDemoVoiceLimit = await checkGlobalDemoVoiceCeiling(supabase, studentId);
+  if (globalDemoVoiceLimit.limited) {
+    await logEvent(supabase, {
+      traceId,
+      eventName: "rate_limited",
+      studentId,
+      payload: { count: globalDemoVoiceLimit.count, reason: "global_demo_voice_ceiling" },
+    });
+    return Response.json(
+      { error: "Dr. Paws is in high demand across demo visitors right now. Text answers still work." },
+      { status: 429 },
+    );
   }
 
   // Tavus's free tier allows one concurrent conversation, so a session the
@@ -73,6 +103,11 @@ export async function DELETE(request: Request) {
     return Response.json({ error: "Session not found." }, { status: 404 });
   }
 
+  // Read before remove() -- startedAtFor returns null once the session is
+  // gone from the registry.
+  const startedAt = avatarSessionRegistry.startedAtFor(conversationId);
+  const durationMs = startedAt !== null ? Date.now() - startedAt : null;
+
   const result = await endTavusConversation({
     apiKey: process.env.TAVUS_API_KEY,
     conversationId,
@@ -83,7 +118,9 @@ export async function DELETE(request: Request) {
     traceId,
     eventName: result.ok ? "avatar_session_ended" : "avatar_failed",
     studentId,
-    payload: result.ok ? { conversationId } : { stage: "end", conversationId },
+    payload: result.ok
+      ? { conversationId, ...(durationMs !== null ? { durationMs } : {}) }
+      : { stage: "end", conversationId },
   });
 
   return Response.json({ ok: result.ok });

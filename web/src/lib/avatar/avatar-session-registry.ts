@@ -1,6 +1,6 @@
 const SESSION_TTL_MS = 30 * 60 * 1000;
 
-type Entry = { studentId: string; expiresAt: number };
+type Entry = { studentId: string; expiresAt: number; startedAt: number };
 
 /**
  * Remembers which student opened each Tavus conversation so DELETE can only
@@ -21,11 +21,17 @@ export function createAvatarSessionRegistry(now: () => number = Date.now) {
   return {
     register(conversationId: string, studentId: string) {
       prune();
-      sessions.set(conversationId, { studentId, expiresAt: now() + SESSION_TTL_MS });
+      const startedAt = now();
+      sessions.set(conversationId, { studentId, expiresAt: startedAt + SESSION_TTL_MS, startedAt });
     },
     isOwnedBy(conversationId: string, studentId: string): boolean {
       prune();
       return sessions.get(conversationId)?.studentId === studentId;
+    },
+    /** Milestone B: how long this session has been open, for the demo voice-duration cap. Null once pruned/removed. */
+    startedAtFor(conversationId: string): number | null {
+      prune();
+      return sessions.get(conversationId)?.startedAt ?? null;
     },
     remove(conversationId: string) {
       sessions.delete(conversationId);

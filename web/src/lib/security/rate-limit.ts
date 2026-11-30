@@ -50,21 +50,43 @@ export async function checkRateLimit(
   return { limited: false };
 }
 
-const DEMO_DAILY_MESSAGE_LIMIT = 30;
+// Milestone B (portfolio-scale demo): lowered from the original single-
+// shared-account figure of 30 now that each visitor gets their own
+// isolated pre-provisioned account (profiles.is_demo) rather than sharing
+// one identity -- the per-visitor budget no longer has to also cover every
+// other visitor on the same day.
+const DEMO_DAILY_MESSAGE_LIMIT = 10;
+
+// A separate, larger ceiling across every is_demo account combined, for
+// the same UTC day -- a cost proxy against several visitors landing on the
+// same day, not a precise monetary cap (get_demo_usage_today's own
+// migration comment states this). Deliberately well above one visitor's
+// own 10-message budget.
+const GLOBAL_DEMO_MESSAGE_CEILING = 100;
 
 /**
- * A second, separate cap for the public `/demo` account only
- * (DEMO_STUDENT_ID) -- unlike the per-minute guard above, this bounds
- * total cost across every visitor who clicks the link on a given day,
- * since everyone who uses /demo is authenticated as the exact same
- * Supabase user. No-op for every other student.
+ * Reads this student's own profile (self-read, 0001_init.sql) to decide
+ * whether the demo-specific caps below apply at all -- a no-op for every
+ * ordinary student account. Exported so voice-limits.ts's duration-based
+ * caps can reuse the exact same check rather than a second copy of it.
+ */
+export async function isDemoAccount(supabase: SupabaseServerClient, studentId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("profiles").select("is_demo").eq("id", studentId).maybeSingle();
+  if (error || !data) return false;
+  return data.is_demo === true;
+}
+
+/**
+ * A second, separate cap for public demo accounts (profiles.is_demo) --
+ * unlike the per-minute guard above, this bounds one visitor's total cost
+ * for the day regardless of how many messages they send within any single
+ * minute. No-op for every non-demo student.
  */
 export async function checkDemoDailyLimit(
   supabase: SupabaseServerClient,
   studentId: string,
 ): Promise<RateLimitResult> {
-  const demoStudentId = process.env.DEMO_STUDENT_ID;
-  if (!demoStudentId || studentId !== demoStudentId) {
+  if (!(await isDemoAccount(supabase, studentId))) {
     return { limited: false };
   }
 
@@ -82,6 +104,48 @@ export async function checkDemoDailyLimit(
   }
 
   if (count >= DEMO_DAILY_MESSAGE_LIMIT) {
+    return { limited: true, count };
+  }
+
+  return { limited: false };
+}
+
+/**
+ * get_demo_usage_today() (0033) isn't in the generated Supabase types
+ * (generating those requires a live DB connection this environment
+ * doesn't have) -- this is the shape its SQL actually returns, asserted
+ * at each call site rather than left as `{}`. Exported so voice-limits.ts
+ * can assert the same shape for its own call to the same function.
+ */
+export type DemoUsageRow = { message_count: number; voice_ms: number };
+
+/**
+ * The cross-account ceiling, checked alongside checkDemoDailyLimit (same
+ * no-op for a non-demo student). Uses get_demo_usage_today() (0033), the
+ * one `security definer` exception to every demo account's own
+ * self-read-only RLS scoping -- it returns a same-day aggregate count
+ * across all demo accounts, never another account's rows.
+ */
+export async function checkGlobalDemoCeiling(
+  supabase: SupabaseServerClient,
+  studentId: string,
+): Promise<RateLimitResult> {
+  if (!(await isDemoAccount(supabase, studentId))) {
+    return { limited: false };
+  }
+
+  const { data, error } = await supabase.rpc("get_demo_usage_today").single();
+  const row = data as DemoUsageRow | null;
+  if (error || !row) {
+    return { limited: false };
+  }
+
+  const count = Number(row.message_count);
+  if (!Number.isFinite(count)) {
+    return { limited: false };
+  }
+
+  if (count >= GLOBAL_DEMO_MESSAGE_CEILING) {
     return { limited: true, count };
   }
 

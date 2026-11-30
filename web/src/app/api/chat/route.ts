@@ -16,7 +16,7 @@ import {
   type AssessmentAgentResult,
 } from "@/lib/llm/client";
 import { evaluateSafety } from "@/lib/agents/safety-agent";
-import { checkRateLimit, checkDemoDailyLimit } from "@/lib/security/rate-limit";
+import { checkRateLimit, checkDemoDailyLimit, checkGlobalDemoCeiling } from "@/lib/security/rate-limit";
 import { classifyIntent } from "@/lib/agents/router-agent";
 import { buildPlanningContext, decidePlan, type LearningPlan } from "@/lib/agents/planning-agent";
 import {
@@ -152,7 +152,24 @@ export async function POST(request: Request) {
       payload: { count: demoLimitResult.count, reason: "demo_daily_limit" },
     });
     return Response.json(
-      { error: "The public demo has hit its daily message limit -- please check back tomorrow.", traceId },
+      { error: "This demo has reached its daily limit for this link -- please check back tomorrow.", traceId },
+      { status: 429 },
+    );
+  }
+
+  // A separate, cross-account ceiling (0033) -- bounds total cost across
+  // every demo link combined for the day, independent of any single
+  // visitor's own budget above. No-op for a non-demo student.
+  const globalDemoResult = await timing.measure("rateLimitMs", async () => checkGlobalDemoCeiling(supabase, studentId));
+  if (globalDemoResult.limited) {
+    await logEvent(supabase, {
+      traceId,
+      eventName: "rate_limited",
+      studentId,
+      payload: { count: globalDemoResult.count, reason: "global_demo_ceiling" },
+    });
+    return Response.json(
+      { error: "The demo is receiving a lot of visitors right now -- please check back tomorrow.", traceId },
       { status: 429 },
     );
   }
