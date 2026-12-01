@@ -43,12 +43,17 @@ export async function buildPlanningContext(
   knowledgeProvider: KnowledgeProvider,
   conceptSearchProvider: ConceptSearchProvider,
 ): Promise<PlanningContext> {
-  const learnerState = await learnerStateProvider.getLearnerState(studentId);
-  const conceptId = await conceptSearchProvider.findConceptIdByTopic(
-    intent.topic,
-    intent.subtopic,
-  );
-  const concept = conceptId ? await knowledgeProvider.getConcept(conceptId) : null;
+  // Milestone C: learnerState depends only on studentId, and concept
+  // resolution (search, then lookup by the ID search returns) depends
+  // only on intent.topic/subtopic -- neither reads the other's result, so
+  // there's no reason the second has to wait for the first to finish.
+  const [learnerState, concept] = await Promise.all([
+    learnerStateProvider.getLearnerState(studentId),
+    (async () => {
+      const conceptId = await conceptSearchProvider.findConceptIdByTopic(intent.topic, intent.subtopic);
+      return conceptId ? await knowledgeProvider.getConcept(conceptId) : null;
+    })(),
+  ]);
 
   const [learningObjectives, misconceptions, teachingStrategies] = concept
     ? await Promise.all([

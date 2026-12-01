@@ -129,7 +129,22 @@ export async function POST(request: Request) {
   // Claude API call (M1-04), so a student over the limit shouldn't pay
   // for a safety check, a conversation lookup, or a message insert on a
   // request that's about to be rejected anyway.
-  const rateLimitResult = await timing.measure("rateLimitMs", async () => checkRateLimit(supabase));
+  //
+  // Milestone C: these three are each a single independent read with no
+  // dependency on one another's result -- only the final decision (which
+  // message to show, if any) depends on all three. Run in parallel rather
+  // than three sequential round trips; checked afterward in the same
+  // precedence order (rateLimit, then demoLimit, then globalDemo) the old
+  // sequential code did, so a request limited by more than one check
+  // still reports the same one it always did.
+  const [rateLimitResult, demoLimitResult, globalDemoResult] = await timing.measure("rateLimitMs", async () =>
+    Promise.all([
+      checkRateLimit(supabase),
+      checkDemoDailyLimit(supabase, studentId),
+      checkGlobalDemoCeiling(supabase, studentId),
+    ]),
+  );
+
   if (rateLimitResult.limited) {
     await logEvent(supabase, {
       traceId,
@@ -143,7 +158,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const demoLimitResult = await timing.measure("rateLimitMs", async () => checkDemoDailyLimit(supabase, studentId));
   if (demoLimitResult.limited) {
     await logEvent(supabase, {
       traceId,
@@ -160,7 +174,6 @@ export async function POST(request: Request) {
   // A separate, cross-account ceiling (0033) -- bounds total cost across
   // every demo link combined for the day, independent of any single
   // visitor's own budget above. No-op for a non-demo student.
-  const globalDemoResult = await timing.measure("rateLimitMs", async () => checkGlobalDemoCeiling(supabase, studentId));
   if (globalDemoResult.limited) {
     await logEvent(supabase, {
       traceId,

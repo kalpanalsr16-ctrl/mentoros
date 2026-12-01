@@ -46,6 +46,7 @@ export function sanitizePayload(eventName: string, raw: unknown): Record<string,
       const payload: Record<string, unknown> = { warm: input.warm };
       if (input.fetchMs !== undefined) payload.fetchMs = latency(input.fetchMs);
       if (input.joinMs !== undefined) payload.joinMs = latency(input.joinMs);
+      if (input.importMs !== undefined) payload.importMs = latency(input.importMs);
       return payload;
     }
     case "avatar_first_media_track": {

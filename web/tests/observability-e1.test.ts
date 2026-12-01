@@ -116,6 +116,13 @@ test("avatar session readiness keeps cold-start timings and the warm/cold flag",
   assert.equal(sanitizePayload("avatar_session_ready", { fetchMs: 410 }), null);
 });
 
+test("avatar session readiness also keeps the overlapped Daily-module-import timing (Milestone C)", () => {
+  assert.deepEqual(
+    sanitizePayload("avatar_session_ready", { warm: false, fetchMs: 410, joinMs: 980, importMs: 250 }),
+    { warm: false, fetchMs: 410, joinMs: 980, importMs: 250 },
+  );
+});
+
 test("first media track timing requires a valid latency", () => {
   assert.deepEqual(sanitizePayload("avatar_first_media_track", { elapsedMs: 540 }), { elapsedMs: 540 });
   assert.equal(sanitizePayload("avatar_first_media_track", { elapsedMs: -5 }), null);

@@ -130,14 +130,28 @@ export function useAvatarSession() {
     const attempt = (async () => {
       let conversationId: string | null = null;
       try {
+        // Milestone C: neither waits on the other -- the Daily module only
+        // needs created.conversationUrl once it's time to join, not
+        // before it can even start loading -- so both start together
+        // instead of the import only starting once the fetch resolves.
+        // Same two things happening, just overlapped; no new request, no
+        // new cost. conversationId is still set the moment the fetch
+        // resolves, before importPromise is awaited at all -- if the
+        // import then fails, the catch block below still knows a real
+        // Tavus session exists and cleans it up; starting both at once
+        // must never cost this its only chance to do that.
         const fetchStartedAt = Date.now();
+        const importStartedAt = Date.now();
+        const importPromise = import("@daily-co/daily-js");
+
         const response = await fetch("/api/avatar/session", { method: "POST" });
+        const fetchMs = Date.now() - fetchStartedAt;
         if (!response.ok) throw new Error("avatar_unavailable");
         const created = (await response.json()) as { conversationId: string; conversationUrl: string };
         conversationId = created.conversationId;
-        const fetchMs = Date.now() - fetchStartedAt;
 
-        const { default: DailyIframe } = await import("@daily-co/daily-js");
+        const { default: DailyIframe } = await importPromise;
+        const importMs = Date.now() - importStartedAt;
         const call = DailyIframe.createCallObject({ audioSource: false, videoSource: false });
 
         call.on("track-started", (event) => {
@@ -187,7 +201,7 @@ export function useAvatarSession() {
         sessionRef.current = { conversationId: created.conversationId, call, idleTimer: null };
         setStatus("ready");
         armIdleTimer();
-        void reportVoiceEvent("avatar_session_ready", { warm: false, fetchMs, joinMs });
+        void reportVoiceEvent("avatar_session_ready", { warm: false, fetchMs, joinMs, importMs });
         return true;
       } catch {
         if (conversationId) {
